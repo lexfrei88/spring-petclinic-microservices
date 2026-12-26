@@ -55,4 +55,51 @@ class VisitResourceTest {
             .andExpect(jsonPath("$.items[1].petId").value(222))
             .andExpect(jsonPath("$.items[2].petId").value(222));
     }
+
+    private Visit visitOn(int id, String day) {
+        return Visit.VisitBuilder.aVisit().id(id).petId(7)
+            .date(java.sql.Date.valueOf(day)).build();
+    }
+
+    private void givenVisits() {
+        given(visitRepository.findByPetId(7)).willReturn(
+            asList(visitOn(1, "2026-01-01"), visitOn(2, "2026-02-01"), visitOn(3, "2026-03-01")));
+    }
+
+    @Test
+    void noParamsReturnsAll() throws Exception {
+        givenVisits();
+        mvc.perform(get("/owners/1/pets/7/visits")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void rangeIsInclusive() throws Exception {
+        givenVisits();
+        mvc.perform(get("/owners/1/pets/7/visits?from=2026-01-01&to=2026-02-01")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void sameDayBoundary() throws Exception {
+        givenVisits();
+        mvc.perform(get("/owners/1/pets/7/visits?from=2026-02-01&to=2026-02-01")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(2));
+    }
+
+    @Test
+    void fromAfterToIs400() throws Exception {
+        mvc.perform(get("/owners/1/pets/7/visits?from=2026-03-01&to=2026-01-01")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void invalidDateIs400() throws Exception {
+        mvc.perform(get("/owners/1/pets/7/visits?from=2026-13-40")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void zeroVisitsIsEmptyArray() throws Exception {
+        given(visitRepository.findByPetId(8)).willReturn(asList());
+        mvc.perform(get("/owners/1/pets/8/visits")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
 }
